@@ -70,7 +70,36 @@
   }
   .empty { font-family: 'Gloria Hallelujah', cursive; font-size: 22px; text-align: center; margin: 60px 0; }
 
+  /* doodles */
+  .doodle { position: absolute; pointer-events: none; }
+  .doodle > svg.rough { left: -8px; top: -8px; }
+  footer { position: relative; text-align: center; margin-top: 70px; padding-bottom: 10px; }
+  footer .shelf-doodle { position: relative; display: inline-block; width: 150px; height: 74px; }
+  footer p { font-family: 'Gloria Hallelujah', cursive; font-size: 18px; margin: 8px 0 0; color: #333; }
+
+  /* the one and only detail panel */
+  .panel {
+    position: fixed; right: 28px; bottom: 28px; z-index: 50;
+    width: min(400px, calc(100vw - 24px)); padding: 22px 24px 24px;
+    background: #fff; transform: rotate(-0.7deg);
+    animation: pop .16s ease-out;
+  }
+  .panel[hidden] { display: none; }
+  @keyframes pop { from { transform: rotate(-0.7deg) scale(.94); opacity: 0; } }
+  .panel > button.close { position: absolute; right: 12px; top: 10px; width: 30px; height: 30px; z-index: 2; }
+  .panel .swatch { width: 46px; height: 30px; margin-bottom: 10px; }
+  .panel h3 { font-family: 'Patrick Hand', cursive; font-weight: normal; font-size: 28px; line-height: 1.1; margin: 0 34px 6px 0; }
+  .panel .by { font-size: 19px; color: #444; margin: 0 0 12px; }
+  .panel .tag { display: inline-block; padding: 1px 10px 2px; font-size: 16px; }
+  .panel .notes-h { font-family: 'Gloria Hallelujah', cursive; font-size: 17px; margin: 18px 0 4px; }
+  .panel .notes { min-height: 112px; padding: 6px 10px; line-height: 28px; font-size: 18px; white-space: pre-wrap; }
+  .panel .notes.blank { color: #a5a5a5; }
+  .panel .tag > span { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+
   @media (max-width: 640px) {
+    .doodle.hide-sm { display: none; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; transform: none; }
+    @keyframes pop { from { transform: translateY(20px); opacity: 0; } }
     main { padding: 14px 16px 60px; }
     #groups { display: block; }
     .group, .group:nth-child(3n+2) { margin-top: 26px; }
@@ -101,7 +130,22 @@
 
   <div id="groups"></div>
   <p class="empty" id="empty" hidden>no books here... yet :(</p>
+
+  <footer>
+    <span class="shelf-doodle sk" id="shelfDoodle"></span>
+    <p>more books soon :)</p>
+  </footer>
 </main>
+
+<aside class="panel sk" id="detail" hidden role="dialog" aria-labelledby="dTitle">
+  <button class="close sk" id="dClose" aria-label="Close"></button>
+  <div class="swatch sk" id="dSwatch"></div>
+  <h3 id="dTitle"></h3>
+  <p class="by" id="dAuthor"></p>
+  <span class="tag sk" id="dCat"></span>
+  <div class="notes-h">notes</div>
+  <div class="notes sk" id="dNotes"></div>
+</aside>
 
 <script>
 /* ============================================================
@@ -348,10 +392,116 @@ function render() {
       shelf.appendChild(el);
       drawBook(el);
       el.addEventListener('mouseenter', () => { resketch(el); resketch(el.querySelector('.label')); });
+      el.addEventListener('click', e => { e.stopPropagation(); toggleDetail(b); });
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDetail(b); }
+      });
     }
   }
 }
-function start() { buildControls(); render(); }
+/* ---------- doodles (sparse!) ---------- */
+const PAINT = { yellow: '#fff200', gold: '#ffc90e', red: '#ed1c24', blue: '#00a2e8', green: '#22b14c', pink: '#ffaec9', purple: '#a349a4', orange: '#ff7f27' };
+
+function starPts(cx, cy, r) {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+  }
+  return pts;
+}
+function doodle(parent, css, size, draw, extraClass = '') {
+  const d = document.createElement('div');
+  d.className = 'doodle sk ' + extraClass;
+  Object.assign(d.style, css, { width: size[0] + 'px', height: size[1] + 'px' });
+  parent.appendChild(d);
+  sketch(d, draw);
+  return d;
+}
+const star = (color, r) => (rc, w, h, seed) => rc.polygon(starPts(w / 2, h / 2, r), {
+  seed, stroke: INK, strokeWidth: 1.8, roughness: 1.6, fill: color, fillStyle: 'hachure', fillWeight: 2, hachureGap: 3.5,
+});
+function drawDoodles() {
+  const top = document.querySelector('.top');
+  doodle(top, { left: '1%', top: '18px' }, [46, 46], star(PAINT.yellow, 21));
+  doodle(top, { left: '5.5%', top: '70px' }, [24, 24], star(PAINT.pink, 10), 'hide-sm');
+  doodle(top, { right: '1.5%', top: '96px' }, [30, 30], star(PAINT.blue, 13), 'hide-sm');
+  doodle(top, { right: '0.5%', top: '36px' }, [84, 24], (rc, w, h, seed) => {   // squiggle
+    const pts = [];
+    for (let x = 0; x <= w; x += 8) pts.push([x, h / 2 + Math.sin(x / 7) * 7]);
+    return rc.curve(pts, { seed, stroke: PAINT.red, strokeWidth: 2.4, roughness: 1.2 });
+  }, 'hide-sm');
+
+  // little sketched shelf with leaning books, in the footer
+  sketch($('shelfDoodle'), (rc, w, h, seed) => {
+    const o = (extra) => ({ seed: seed + extra, stroke: INK, strokeWidth: 1.6, roughness: 1.5, fillStyle: 'hachure', fillWeight: 1.8, hachureGap: 3.5 });
+    const base = h - 10;
+    return [
+      rc.rectangle(28, base - 46, 16, 46, { ...o(1), fill: PAINT.green }),
+      rc.rectangle(46, base - 54, 20, 54, { ...o(2), fill: PAINT.orange }),
+      rc.rectangle(68, base - 40, 14, 40, { ...o(3), fill: PAINT.blue }),
+      rc.polygon([[86, base], [100, base], [122, base - 40], [108, base - 46]], { ...o(4), fill: PAINT.purple }),
+      rc.rectangle(10, base, w - 20, 8, { ...o(5), fill: '#b97a57' }),
+      rc.line(22, base + 8, 22, base + 14, o(6)), rc.line(w - 22, base + 8, w - 22, base + 14, o(7)),
+    ];
+  }, 77);
+}
+
+/* ---------- detail panel: one, reused, never stacks ---------- */
+const panel = $('detail');
+let openBook = null;
+
+function drawPanelBits(book) {
+  sketch(panel, (rc, w, h, seed) => rc.rectangle(1, 1, w - 2, h - 2, {
+    seed, stroke: INK, strokeWidth: 2.4, roughness: 2, bowing: 2, fill: '#fff', fillStyle: 'solid',
+  }));
+  resketch(panel);
+  sketch($('dSwatch'), (rc, w, h, seed) => rc.rectangle(1, 1, w - 2, h - 2, {
+    seed, stroke: INK, strokeWidth: 1.6, roughness: 1.8, fill: crayon(book.title),
+    fillStyle: 'hachure', fillWeight: 2.4, hachureGap: 3.5, hachureAngle: -60,
+  }), 1 + hash(book.title) % 9999);
+  const tag = $('dCat');
+  sketch(tag, (rc, w, h, seed) => rc.rectangle(1, 1, w - 2, h - 2, {
+    seed, stroke: INK, strokeWidth: 1.3, roughness: 1.6, fill: crayon(book.category),
+    fillStyle: 'hachure', fillWeight: 1.1, hachureGap: 7, hachureAngle: -40,
+  }), 1 + hash(book.category) % 9999);
+  sketch($('dNotes'), (rc, w, h, seed) => {
+    if (!w) return [];
+    const out = [rc.rectangle(1, 1, w - 2, h - 2, { seed, stroke: '#555', strokeWidth: 1.2, roughness: 1.7 })];
+    for (let y = 33; y < h - 6; y += 28)   // ruled lines, like notebook paper
+      out.push(rc.line(8, y, w - 8, y, { seed: seed + y, stroke: '#9fc6e8', strokeWidth: 1, roughness: 1.4 }));
+    return out;
+  }, 31);
+}
+function openDetail(book) {
+  openBook = book;
+  $('dTitle').textContent = book.title;
+  $('dAuthor').textContent = book.author;
+  $('dCat').replaceChildren(Object.assign(document.createElement('span'), { textContent: book.category }));
+  const notes = $('dNotes');
+  notes.classList.toggle('blank', !book.note);
+  notes.textContent = book.note || 'nothing written here yet...';
+  panel.hidden = false;
+  panel.style.animation = 'none'; void panel.offsetWidth; panel.style.animation = '';
+  drawPanelBits(book);
+}
+function closeDetail() { openBook = null; panel.hidden = true; }
+function toggleDetail(book) { openBook === book ? closeDetail() : openDetail(book); }
+
+function setupPanel() {
+  const x = $('dClose');
+  sketch(x, (rc, w, h, seed) => [
+    rc.line(8, 8, w - 8, h - 8, { seed, stroke: INK, strokeWidth: 2.4, roughness: 1.5 }),
+    rc.line(w - 8, 8, 8, h - 8, { seed: seed + 1, stroke: INK, strokeWidth: 2.4, roughness: 1.5 }),
+  ], 12);
+  wobbleOnHover(x);
+  x.addEventListener('click', closeDetail);
+  panel.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => { if (openBook) closeDetail(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openBook) closeDetail(); });
+}
+
+function start() { buildControls(); setupPanel(); drawDoodles(); render(); }
 Promise.all([document.fonts.load('20px \"Patrick Hand\"'), document.fonts.load('20px \"Gloria Hallelujah\"')])
   .catch(() => {}).then(start);
 </script>
