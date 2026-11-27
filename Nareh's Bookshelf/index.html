@@ -34,11 +34,73 @@
   .book .label { padding: 7px 10px 8px; width: fit-content; max-width: 100%; }
   .book .title { font-size: 21px; line-height: 1.1; display: block; }
   .book .author { font-size: 15px; color: #444; display: block; margin-top: 4px; }
+
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: crosshair; }
+
+  /* header: Nareh's own handwriting */
+  .top { position: relative; text-align: center; padding: 10px 0 4px; }
+  .top img { width: min(100%, 860px); height: auto; display: inline-block; }
+
+  /* controls */
+  .controls { margin: 8px 0 18px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+  .search { display: inline-block; padding: 4px 10px 4px 38px; }
+  .search input {
+    font: inherit; font-size: 19px; border: 0; outline: none; background: transparent;
+    width: 250px; cursor: crosshair; padding: 4px 0;
+  }
+  .search input::placeholder { color: #9a9a9a; }
+  .sortbox { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .hint { color: #555; font-size: 17px; }
+  .count { font-family: 'Gloria Hallelujah', cursive; font-size: 19px; margin-left: auto; padding: 2px 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px 14px; margin-top: 16px; }
+  .chip { padding: 3px 11px 4px; font-size: 17px; white-space: nowrap; transform: rotate(var(--rot, 0deg)); }
+  .chip > span { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
+  .chip.on { font-weight: bold; }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .filter-toggle { display: none; }
+
+  /* groups */
+  #groups { display: flex; flex-wrap: wrap; gap: 10px 56px; align-items: flex-start; }
+  .group { margin-top: 26px; flex: 0 1 auto; max-width: 100%; }
+  .group:nth-child(3n+2) { margin-top: 40px; }
+  .cat {
+    font-family: 'Gloria Hallelujah', cursive; font-weight: normal; font-size: 25px;
+    margin: 0 0 14px 6px; display: inline-block; padding: 0 6px 8px 2px; min-width: 56px;
+  }
+  .empty { font-family: 'Gloria Hallelujah', cursive; font-size: 22px; text-align: center; margin: 60px 0; }
+
+  @media (max-width: 640px) {
+    main { padding: 14px 16px 60px; }
+    #groups { display: block; }
+    .group, .group:nth-child(3n+2) { margin-top: 26px; }
+    .shelf { flex-direction: column; align-items: stretch; gap: 22px; }
+    .book { width: auto !important; transform: rotate(calc(var(--rot) * .4)); }
+    .book:hover, .book:focus-visible { transform: translateY(-4px) rotate(calc(var(--rot) * .4)); }
+    .search, .search input { width: 100%; }
+    .count { margin-left: 0; }
+    .filter-toggle { display: inline-block; }
+    .chips { display: none; }
+    .controls.open .chips { display: flex; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <section class="shelf" id="shelf"></section>
+  <header class="top"><img src="header.png" alt="Nareh's bookshelf :)"></header>
+
+  <nav class="controls" id="controls">
+    <div class="row">
+      <label class="search sk"><input id="q" type="search" placeholder="search title or author..." autocomplete="off" aria-label="Search by title or author"></label>
+      <div class="sortbox"><span class="hint">sort by</span><span id="sorts"></span></div>
+      <button class="chip sk filter-toggle" id="ftoggle" aria-expanded="false" aria-controls="chips"><span>filters ▾</span></button>
+      <span class="count" id="count" aria-live="polite"></span>
+    </div>
+    <div class="chips" id="chips"></div>
+  </nav>
+
+  <div id="groups"></div>
+  <p class="empty" id="empty" hidden>no books here... yet :(</p>
 </main>
 
 <script>
@@ -158,19 +220,140 @@ function drawBook(el) {
   }), 7 + h % 777);
 }
 
+/* ---------- small sketched UI bits ---------- */
+function drawChip(el) {
+  const fillColor = el.dataset.color || '#fff200';
+  sketch(el, (rc, w, h, seed) => {
+    if (!w) return [];
+    const on = el.classList.contains('on');
+    return rc.rectangle(1, 1, w - 2, h - 2, {
+      seed, stroke: INK, strokeWidth: on ? 2 : 1.4, roughness: 1.7, bowing: 1.5,
+      ...(on ? { fill: fillColor, fillStyle: 'hachure', fillWeight: 2.2, hachureGap: 4, hachureAngle: -50 } : {}),
+    });
+  }, 1 + hash(el.textContent) % 9999);
+  el.style.setProperty('--rot', ((hash(el.textContent) % 30) / 10 - 1.5).toFixed(1) + 'deg');
+}
+function makeChip(text, color) {
+  const b = document.createElement('button');
+  b.className = 'chip sk';
+  b.innerHTML = '<span></span>';
+  b.firstChild.textContent = text;
+  if (color) b.dataset.color = color;
+  wobbleOnHover(b);
+  return b;
+}
+function drawUnderline(el) {
+  sketch(el, (rc, w, h, seed) => {
+    if (!w) return [];
+    const y = h - 4, pts = [];
+    for (let x = 0; x <= w; x += Math.max(14, w / 8)) pts.push([x, y + Math.sin(x / 11 + seed) * 2.2]);
+    pts.push([w + 6, y - 2]);
+    return [
+      rc.curve(pts, { seed, stroke: INK, strokeWidth: 2.2, roughness: 1.4 }),
+      rc.line(4, y + 5, w * 0.7, y + 4, { seed: seed + 3, stroke: INK, strokeWidth: 1.2, roughness: 1.8 }),
+    ];
+  }, 1 + hash(el.textContent) % 9999);
+}
+function drawSearch(el) {
+  sketch(el, (rc, w, h, seed) => {
+    if (!w) return [];
+    const cy = h / 2 - 2;
+    return [
+      rc.rectangle(1, 1, w - 2, h - 2, { seed, stroke: INK, strokeWidth: 1.8, roughness: 1.8, bowing: 2 }),
+      rc.circle(18, cy, 13, { seed: seed + 1, stroke: INK, strokeWidth: 1.8, roughness: 1.2 }),
+      rc.line(23, cy + 5, 29, cy + 11, { seed: seed + 2, stroke: INK, strokeWidth: 2.4, roughness: 1 }),
+    ];
+  }, 4242);
+}
+
+/* ---------- state ---------- */
+const CATEGORIES = [...new Set(BOOKS.map(b => b.category))];   // in the order they first appear
+const state = { cat: 'All', q: '', sort: 'category' };
+
+const $ = id => document.getElementById(id);
+const groupsEl = $('groups'), chipsEl = $('chips'), sortsEl = $('sorts');
+
+function buildControls() {
+  for (const c of ['All', ...CATEGORIES]) {
+    const chip = makeChip(c, c === 'All' ? '#fff200' : crayon(c));
+    chip.dataset.cat = c;
+    chip.addEventListener('click', () => { state.cat = c; syncChips(); render(); });
+    chipsEl.appendChild(chip);
+  }
+  for (const s of ['title', 'author', 'category']) {
+    const chip = makeChip(s, '#99d9ea');
+    chip.dataset.sort = s;
+    chip.style.marginRight = '8px';
+    chip.addEventListener('click', () => { state.sort = s; syncChips(); render(); });
+    sortsEl.appendChild(chip);
+  }
+  const toggle = $('ftoggle');
+  wobbleOnHover(toggle);
+  toggle.addEventListener('click', () => {
+    const open = $('controls').classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open);
+    toggle.querySelector('span').textContent = open ? 'filters ▴' : 'filters ▾';
+  });
+  $('q').addEventListener('input', e => { state.q = e.target.value; render(); });
+  drawSearch(document.querySelector('.search'));
+  drawChip(toggle);
+  syncChips();
+}
+function syncChips() {
+  for (const ch of chipsEl.children) { ch.classList.toggle('on', ch.dataset.cat === state.cat); ch.setAttribute('aria-pressed', ch.dataset.cat === state.cat); drawChip(ch); }
+  for (const ch of sortsEl.children) { ch.classList.toggle('on', ch.dataset.sort === state.sort); ch.setAttribute('aria-pressed', ch.dataset.sort === state.sort); drawChip(ch); }
+}
+
 /* ---------- render ---------- */
-const shelf = document.getElementById('shelf');
+function visibleBooks() {
+  const q = state.q.trim().toLowerCase();
+  return BOOKS.filter(b =>
+    (state.cat === 'All' || b.category === state.cat) &&
+    (!q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)));
+}
+function grouped(list) {
+  // category sort: one shelf per category (in the list's order).
+  // title / author sort: A–Z, one shelf per first letter.
+  if (state.sort === 'category') {
+    return CATEGORIES.map(c => [c, list.filter(b => b.category === c)]).filter(([, bs]) => bs.length);
+  }
+  const key = b => b[state.sort];
+  const sorted = [...list].sort((a, b) => key(a).localeCompare(key(b)));
+  const groups = new Map();
+  for (const b of sorted) {
+    const letter = key(b)[0].toUpperCase();
+    if (!groups.has(letter)) groups.set(letter, []);
+    groups.get(letter).push(b);
+  }
+  return [...groups];
+}
 function render() {
-  shelf.replaceChildren();
-  for (const b of BOOKS) {
-    const el = bookCard(b);
-    shelf.appendChild(el);
-    drawBook(el);
-    el.addEventListener('mouseenter', () => { resketch(el); resketch(el.querySelector('.label')); });
+  const list = visibleBooks();
+  $('count').textContent = `${list.length} book${list.length === 1 ? '' : 's'}`;
+  $('empty').hidden = list.length > 0;
+  groupsEl.replaceChildren();
+  for (const [name, books] of grouped(list)) {
+    const sec = document.createElement('section');
+    sec.className = 'group';
+    const h = document.createElement('h2');
+    h.className = 'cat sk';
+    h.textContent = name;
+    const shelf = document.createElement('div');
+    shelf.className = 'shelf';
+    sec.append(h, shelf);
+    groupsEl.appendChild(sec);
+    drawUnderline(h);
+    for (const b of books) {
+      const el = bookCard(b);
+      shelf.appendChild(el);
+      drawBook(el);
+      el.addEventListener('mouseenter', () => { resketch(el); resketch(el.querySelector('.label')); });
+    }
   }
 }
+function start() { buildControls(); render(); }
 Promise.all([document.fonts.load('20px \"Patrick Hand\"'), document.fonts.load('20px \"Gloria Hallelujah\"')])
-  .catch(() => {}).then(render);
+  .catch(() => {}).then(start);
 </script>
 </body>
 </html>
