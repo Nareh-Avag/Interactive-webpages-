@@ -1,0 +1,176 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nareh's Bookshelf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Gloria+Hallelujah&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #ffffff; color: #1b1b1b; cursor: crosshair; }
+  body { font-family: 'Patrick Hand', 'Comic Sans MS', cursive; font-size: 18px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 28px 80px; }
+
+  /* every sketched thing gets an SVG layer behind its content */
+  .sk { position: relative; }
+  .sk > svg.rough {
+    position: absolute; left: -8px; top: -8px; pointer-events: none; overflow: visible; z-index: 0;
+  }
+  .sk > :not(svg.rough) { position: relative; z-index: 1; }
+
+  .shelf { display: flex; flex-wrap: wrap; gap: 36px 26px; align-items: flex-start; padding: 8px 4px; }
+
+  .book {
+    padding: 20px 18px 34px; cursor: crosshair; outline: none;
+    transition: transform .15s ease;
+    transform: translateY(var(--dy, 0)) rotate(var(--rot, 0deg));
+  }
+  .book:hover, .book:focus-visible {
+    transform: translateY(calc(var(--dy, 0px) - 5px)) rotate(var(--rot, 0deg));
+  }
+  .book .label { padding: 7px 10px 8px; width: fit-content; max-width: 100%; }
+  .book .title { font-size: 21px; line-height: 1.1; display: block; }
+  .book .author { font-size: 15px; color: #444; display: block; margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="shelf" id="shelf"></section>
+</main>
+
+<script>
+/* ============================================================
+   THE BOOKS. Add a book by adding a line here.
+   Optional: add  note: "..."  to any book and it shows in the detail panel.
+   ============================================================ */
+const BOOKS = [
+  { title: "White Nights", author: "Fyodor Dostoevsky", category: "Russian lit" },
+  { title: "The Dream of a Ridiculous Man", author: "Fyodor Dostoevsky", category: "Russian lit" },
+  { title: "Diary of a Madman", author: "Lu Xun", category: "world lit" },
+  { title: "A Man for All Markets", author: "Edward O. Thorp", category: "markets & decisions" },
+  { title: "Thinking in Bets", author: "Annie Duke", category: "markets & decisions" },
+  { title: "Theory of Games and Economic Behavior", author: "John von Neumann & Oskar Morgenstern", category: "markets & decisions" },
+  { title: "The Anthropocene Reviewed", author: "John Green", category: "essays" },
+  { title: "Contagious", author: "Jonah Berger", category: "essays" },
+  { title: "Probability and Statistics", author: "Mir Publishers", category: "mathematics" },
+  { title: "Linear Algebra and Geometry", author: "Mir Publishers", category: "mathematics" },
+  { title: "Calculus", author: "Mir Publishers", category: "mathematics" },
+  { title: "Physics and Philosophy", author: "Werner Heisenberg", category: "science" },
+  { title: "National Geographic World Geography (country facts)", author: "National Geographic", category: "reference" },
+  { title: "My Year of Rest and Relaxation", author: "Ottessa Moshfegh", category: "contemporary fiction" },
+  { title: "Happy Hour", author: "Marlowe Granados", category: "contemporary fiction" },
+  { title: "The Bell Jar", author: "Sylvia Plath", category: "contemporary fiction" },
+  { title: "Surface Detail", author: "Iain M. Banks", category: "science fiction" },
+  { title: "The Player of Games", author: "Iain M. Banks", category: "science fiction" },
+  { title: "The Old Man and the Sea", author: "Ernest Hemingway", category: "classics" },
+  { title: "The Art of War", author: "Sun Tzu", category: "classics" },
+  { title: "Ordinary Light", author: "Tracy K. Smith", category: "poetry & memoir" },
+  { title: "Death Note", author: "Tsugumi Ohba & Takeshi Obata", category: "manga" },
+  { title: "Heaven Official's Blessing", author: "Mo Xiang Tong Xiu", category: "novel series" },
+  { title: "The Hunger Games (Book 1)", author: "Suzanne Collins", category: "YA" },
+  { title: "The Fool (Խենթը)", author: "Raffi", category: "Armenian literature" },
+];
+
+/* ---------- helpers ---------- */
+const INK = '#1e1e1e';
+const PAD = 8; // svg bleed around each sketched element (matches CSS -8px)
+
+function hash(str) {            // FNV-1a, deterministic per string
+  let h = 2166136261;
+  for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function crayon(str) {          // a consistent crayon colour per title
+  const h = hash(str);
+  const hue = h % 360;
+  const sat = 62 + (h >> 9) % 25;
+  const lit = 52 + (h >> 15) % 12;
+  return `hsl(${hue} ${sat}% ${lit}%)`;
+}
+
+/* Sketch layer: (re)draws rough.js shapes into an SVG sized to the element.
+   draw(rc, w, h, seed) returns an array of nodes. Redraw with a new seed = new wobble. */
+function sketch(el, draw, seed) {
+  let svg = el.querySelector(':scope > svg.rough');
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('rough');
+    el.prepend(svg);
+  }
+  el._draw = draw;
+  el._seed = seed ?? el._seed ?? 1 + Math.floor(Math.random() * 1e6);
+  const w = el.offsetWidth, h = el.offsetHeight;
+  if (el._w === undefined) sizeWatcher.observe(el);
+  el._w = w; el._h = h;
+  svg.setAttribute('width', w + PAD * 2);
+  svg.setAttribute('height', h + PAD * 2);
+  svg.replaceChildren();
+  const rc = rough.svg(svg);
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('transform', `translate(${PAD},${PAD})`);
+  for (const n of [].concat(draw(rc, w, h, el._seed))) g.appendChild(n);
+  svg.appendChild(g);
+}
+/* keep sketches matched to their element's size (fonts loading, window resize, panel content...) */
+const sizeWatcher = new ResizeObserver(entries => {
+  for (const e of entries) {
+    const el = e.target, w = el.offsetWidth, h = el.offsetHeight;
+    if (el._draw && (w !== el._w || h !== el._h)) sketch(el, el._draw, el._seed);
+  }
+});
+function resketch(el) { if (el._draw) sketch(el, el._draw, 1 + Math.floor(Math.random() * 1e6)); }
+function wobbleOnHover(el) { el.addEventListener('mouseenter', () => resketch(el)); }
+
+/* ---------- book card ---------- */
+function bookCard(book) {
+  const h = hash(book.title);
+  const el = document.createElement('div');
+  el.className = 'book sk';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'button');
+  el.style.width = (170 + h % 70) + 'px';
+  el.style.setProperty('--rot', (((h >> 4) % 50) / 10 - 2.5).toFixed(1) + 'deg');
+  el.style.setProperty('--dy', ((h >> 11) % 9) + 'px');
+
+  const label = document.createElement('div');
+  label.className = 'label sk';
+  label.innerHTML = `<span class="title"></span><span class="author"></span>`;
+  label.querySelector('.title').textContent = book.title;
+  label.querySelector('.author').textContent = book.author;
+  el.appendChild(label);
+  el._book = book;
+  return el;
+}
+
+function drawBook(el) {
+  const book = el._book, h = hash(book.title), color = crayon(book.title);
+  sketch(el, (rc, w, hh, seed) => rc.rectangle(1, 1, w - 2, hh - 2, {
+    seed, stroke: INK, strokeWidth: 2.2, roughness: 2.1, bowing: 2,
+    fill: color, fillStyle: ['hachure', 'zigzag', 'cross-hatch'][h % 3],
+    fillWeight: 3, hachureGap: 4 + (h >> 6) % 3, hachureAngle: -70 + (h >> 3) % 50,
+  }), 1 + h % 9999);
+  const label = el.querySelector('.label');
+  sketch(label, (rc, w, hh, seed) => rc.rectangle(1, 1, w - 2, hh - 2, {
+    seed, stroke: INK, strokeWidth: 1.4, roughness: 1.6, fill: '#fff', fillStyle: 'solid',
+  }), 7 + h % 777);
+}
+
+/* ---------- render ---------- */
+const shelf = document.getElementById('shelf');
+function render() {
+  shelf.replaceChildren();
+  for (const b of BOOKS) {
+    const el = bookCard(b);
+    shelf.appendChild(el);
+    drawBook(el);
+    el.addEventListener('mouseenter', () => { resketch(el); resketch(el.querySelector('.label')); });
+  }
+}
+Promise.all([document.fonts.load('20px \"Patrick Hand\"'), document.fonts.load('20px \"Gloria Hallelujah\"')])
+  .catch(() => {}).then(render);
+</script>
+</body>
+</html>
