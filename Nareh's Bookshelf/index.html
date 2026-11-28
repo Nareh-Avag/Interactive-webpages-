@@ -93,6 +93,7 @@
   .panel .tag { display: inline-block; padding: 1px 10px 2px; font-size: 16px; }
   .panel .notes-h { font-family: 'Gloria Hallelujah', cursive; font-size: 17px; margin: 18px 0 4px; }
   .panel .notes { min-height: 112px; padding: 6px 10px; line-height: 28px; font-size: 18px; white-space: pre-wrap; }
+  .panel .notes-text { max-height: 40vh; overflow-y: auto; }
   .panel .notes.blank { color: #a5a5a5; }
   .panel .tag > span { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; }
 
@@ -173,12 +174,23 @@ const BOOKS = [
   { title: "The Player of Games", author: "Iain M. Banks", category: "science fiction" },
   { title: "The Old Man and the Sea", author: "Ernest Hemingway", category: "classics" },
   { title: "The Art of War", author: "Sun Tzu", category: "classics" },
-  { title: "Ordinary Light", author: "Tracy K. Smith", category: "poetry & memoir" },
+  { title: "Ordinary Light", author: "Tracy K. Smith", category: "poetry & memoir"  },
   { title: "Death Note", author: "Tsugumi Ohba & Takeshi Obata", category: "manga" },
   { title: "Heaven Official's Blessing", author: "Mo Xiang Tong Xiu", category: "novel series" },
   { title: "The Hunger Games (Book 1)", author: "Suzanne Collins", category: "YA" },
   { title: "The Fool (Խենթը)", author: "Raffi", category: "Armenian literature" },
 ];
+</script>
+
+<script>
+/* If the book list above has a typo (missing comma or quote), BOOKS never gets defined.
+   Say so on the page instead of leaving it blank. The browser console (F12) shows the exact line. */
+if (typeof BOOKS === 'undefined') {
+  const msg = document.getElementById('empty');
+  msg.hidden = false;
+  msg.textContent = "oops, there's a typo in the book list (a missing comma or quote?). Press F12 → Console to see which line.";
+  throw new Error('BOOKS list failed to load; see the syntax error above.');
+}
 
 /* ---------- helpers ---------- */
 const INK = '#1e1e1e';
@@ -480,7 +492,10 @@ function openDetail(book) {
   $('dCat').replaceChildren(Object.assign(document.createElement('span'), { textContent: book.category }));
   const notes = $('dNotes');
   notes.classList.toggle('blank', !book.note);
-  notes.textContent = book.note || 'nothing written here yet...';
+  const text = document.createElement('div');
+  text.className = 'notes-text';
+  text.textContent = book.note || 'nothing written here yet...';
+  notes.replaceChildren(text);
   panel.hidden = false;
   panel.style.animation = 'none'; void panel.offsetWidth; panel.style.animation = '';
   drawPanelBits(book);
