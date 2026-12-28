@@ -1,5 +1,5 @@
 
-Enjoy this collective of cool interactive webpages by me .
+Enjoy this collective of cool interactive webpages by me.
 
 Наслаждайся этой подборкой классных интерактивных страниц от меня
 
